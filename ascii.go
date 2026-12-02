@@ -21,15 +21,10 @@ func GetASCII() string {
 		Background(lipgloss.Color("#d43650")).
 		Padding(0, 1).
 		Margin(0, 3, 1, 3)
-	donateStyle := lipgloss.NewRenderer(os.Stderr).
-		NewStyle().
-		Bold(true).
-		Margin(0, 3, 1, 3)
 
 	return lipgloss.JoinVertical(
 		lipgloss.Left,
 		asciiStyle.Render(ascii),
 		versionStyle.Render(version),
-		donateStyle.Render("If you find this useful, consider donating?"),
 	)
 }
