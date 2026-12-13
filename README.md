@@ -61,6 +61,41 @@ I've test these following player:
   - Partial (`badword` -> `b*****d`)
   - Full (`badword` -> `*******`)
 
+## Go library
+
+The `libLiveLyrics` package exposes track metadata, synchronized lyric types,
+format parsers, provider interfaces, and a client that returns structured
+current-line output instead of requiring Waybar JSON:
+
+```go
+client, err := libLiveLyrics.NewClient(libLiveLyrics.Options{Detailed: true})
+if err != nil {
+    log.Fatal(err)
+}
+
+current, err := client.Current(ctx, libLiveLyrics.Metadata{
+    ID: "track-id", Artist: "Artist", Title: "Title",
+    RawArtist: "Artist", RawTitle: "Title",
+    Position: 42 * time.Second, Length: 180 * time.Second,
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+// Output to Waybar, or adapt to an application-specific type.
+if err := current.WriteJSON(os.Stdout); err != nil {
+    log.Fatal(err)
+}
+appValue, err := libLiveLyrics.Convert[MyLyricType](current)
+```
+
+Custom providers implement `libLiveLyrics.Provider` or use
+`libLiveLyrics.NewProvider`. Providers can be passed in `Options.Providers`.
+On Linux, compiled Go plugins can additionally export a `NewProvider` function
+with the exact signature `func() libLiveLyrics.Provider`; load one with
+`client.LoadProviderPlugin("/path/to/provider.so")`. Build plugins with the
+same Go version and compatible dependencies as the host application.
+
 ## Installation
 
 ### Prerequisites

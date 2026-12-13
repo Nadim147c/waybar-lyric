@@ -57,6 +57,12 @@ const MinimumUpgradeInterval = 30 * time.Hour
 
 // GetLyrics returns lyrics for given *player.Info.
 func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, error) {
+	return GetLyricsWithProviders(ctx, metadata, nil)
+}
+
+// GetLyricsWithProviders returns lyrics using the built-in providers and any
+// additional providers supplied by the caller.
+func GetLyricsWithProviders(ctx context.Context, metadata *player.Metadata, additional []*provider.LyricProvider) (models.Lyrics, error) {
 	uri := metadata.ID
 	lyrics, err := Store.Load(uri, true)
 	if err == nil && lyrics.Score > 1 ||
@@ -83,7 +89,7 @@ func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, e
 		return models.Lyrics{}, fmt.Errorf("another instance is trying to download: id(%s)", metadata.ID)
 	}
 
-	if metadata.URL != nil || metadata.URL.Hostname() == "music.youtube.com" {
+	if metadata.URL != nil {
 		metadata.RawArtist = reArtists.ReplaceAllLiteralString(metadata.RawArtist, ", ")
 	}
 
@@ -93,7 +99,10 @@ func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, e
 	defer cancel()
 
 	out := make(chan provider.Result, 10)
-	for _, p := range providers {
+	allProviders := make([]*provider.LyricProvider, 0, len(providers)+len(additional))
+	allProviders = append(allProviders, providers...)
+	allProviders = append(allProviders, additional...)
+	for _, p := range allProviders {
 		wg.Add(1)
 		go p.Fetch(ctx, &wg, metadata, out)
 	}
@@ -108,7 +117,7 @@ func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, e
 
 	for res := range out {
 		if res.Err != nil {
-			errs = append(errs, err)
+			errs = append(errs, res.Err)
 			continue
 		}
 		if res.Lyrics.Score > 0.5 {

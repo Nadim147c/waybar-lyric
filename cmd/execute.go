@@ -11,9 +11,9 @@ import (
 	"github.com/Nadim147c/go-mpris"
 	"github.com/Nadim147c/waybar-lyric/internal/config"
 	"github.com/Nadim147c/waybar-lyric/internal/lyric"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
 	"github.com/Nadim147c/waybar-lyric/internal/player"
 	"github.com/Nadim147c/waybar-lyric/internal/waybar"
+	"github.com/Nadim147c/waybar-lyric/libLiveLyrics"
 	"github.com/godbus/dbus/v5"
 	"github.com/spf13/cobra"
 )
@@ -27,6 +27,19 @@ func Execute(cmd *cobra.Command, _ []string) error {
 	if config.PrintVersion {
 		fmt.Fprint(os.Stderr, config.Version)
 		return nil
+	}
+
+	lyricsClient, err := libLiveLyrics.NewClient(libLiveLyrics.Options{
+		Detailed:      config.Detailed,
+		LyricOnly:     config.LyricOnly,
+		NoTooltip:     config.NoTooltip,
+		TooltipLines:  config.TooltipLines,
+		TooltipColor:  config.TooltipColor,
+		BreakTooltip:  config.BreakTooltip,
+		MaxTextLength: config.MaxTextLength,
+	})
+	if err != nil {
+		return fmt.Errorf("create lyrics client: %w", err)
 	}
 
 	conn, err := dbus.SessionBus()
@@ -135,18 +148,32 @@ func Execute(cmd *cobra.Command, _ []string) error {
 			continue
 		}
 
-		lyrics, err := lyric.Store.Load(info.ID, false)
+		track, err := libLiveLyrics.Convert[libLiveLyrics.Metadata](info)
+		if err != nil {
+			slog.Error("Failed to convert player metadata", "error", err)
+			continue
+		}
+
+		cachedLyrics, err := lyric.Store.Load(info.ID, false)
+		var lyrics libLiveLyrics.Lyrics
+		if err == nil {
+			lyrics, err = libLiveLyrics.Convert[libLiveLyrics.Lyrics](cachedLyrics)
+			if err != nil {
+				slog.Error("Failed to convert cached lyrics", "error", err)
+				continue
+			}
+		}
 		if err != nil {
 			w := waybar.ForPlayer(info)
 			w.Alt = waybar.Getting
 			w.Class = append(w.Class, waybar.Getting)
 			w.Encode()
 			mctx, cancel := NewMprisContext(ctx, info.ID, mprisPlayer)
-			lyrics, err = lyric.GetLyrics(mctx, info)
+			lyrics, err = lyricsClient.FetchLyrics(mctx, track)
 			if err != nil {
-				var scoreErr *models.LyricsMatchScoreError
-				if errors.Is(err, models.ErrLyricsNotFound) ||
-					errors.Is(err, models.ErrLyricsNotSynced) ||
+				var scoreErr *libLiveLyrics.LyricsMatchScoreError
+				if errors.Is(err, libLiveLyrics.ErrLyricsNotFound) ||
+					errors.Is(err, libLiveLyrics.ErrLyricsNotSynced) ||
 					errors.As(err, &scoreErr) {
 					slog.Info("Lyrics not available", "reason", err)
 				} else {
@@ -160,7 +187,7 @@ func Execute(cmd *cobra.Command, _ []string) error {
 			cancel()
 		}
 
-		lyrics.Metadata = info
+		lyrics.Metadata = &track
 
 		if err != nil || len(lyrics.Lines) == 0 {
 			w := waybar.ForPlayer(info)
@@ -200,6 +227,8 @@ func Execute(cmd *cobra.Command, _ []string) error {
 		}
 
 		info.Position = estimatedPos
+		track.Position = estimatedPos
+		track.Status = string(info.Status)
 
 		var idx int
 		for i, line := range lyrics.Lines {
@@ -211,8 +240,13 @@ func Execute(cmd *cobra.Command, _ []string) error {
 
 		currentLyric := lyrics.Lines[idx]
 
-		w := waybar.ForLyrics(lyrics, idx)
-		w.Percentage = info.Percentage()
+		liveLyrics := lyricsClient.Render(track, lyrics)
+		waybarValue, err := libLiveLyrics.Convert[waybar.Waybar](liveLyrics)
+		if err != nil {
+			slog.Error("Failed to convert current lyrics to Waybar output", "error", err)
+			continue
+		}
+		w := &waybarValue
 
 		if info.Status == mpris.PlaybackPaused {
 			w.Paused(info)
