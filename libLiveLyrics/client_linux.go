@@ -1,3 +1,5 @@
+//go:build linux
+
 package libLiveLyrics
 
 import (
@@ -13,23 +15,26 @@ import (
 
 // Options controls current-line rendering and custom providers.
 type Options struct {
-	Providers     []Provider
-	Detailed      bool
-	LyricOnly     bool
-	NoTooltip     bool
-	TooltipLines  int
-	TooltipColor  string
-	BreakTooltip  int
-	MaxTextLength int
+	Providers      []Provider
+	Detailed       bool
+	LyricOnly      bool
+	NoTooltip      bool
+	TooltipLines   int
+	TooltipColor   string
+	BreakTooltip   int
+	MaxTextLength  int
+	UpdateInterval time.Duration
+	PlayerList     []string
 }
 
-// Client fetches lyrics and produces a structured current-line result.
+// Client fetches lyrics, renders current-line results, and monitors MPRIS on
+// Linux.
 type Client struct {
 	providers []*internalProvider.LyricProvider
 	options   Options
 }
 
-// NewClient creates a client with the supplied custom providers.
+// NewClient creates a Linux MPRIS client with the supplied custom providers.
 func NewClient(options Options) (*Client, error) {
 	providers, err := adaptProviders(options.Providers)
 	if err != nil {
@@ -49,6 +54,10 @@ func NewClient(options Options) (*Client, error) {
 	if options.MaxTextLength <= 0 {
 		options.MaxTextLength = 150
 	}
+	if options.UpdateInterval <= 0 {
+		options.UpdateInterval = time.Second / 15
+	}
+	options.PlayerList = append([]string(nil), options.PlayerList...)
 	return &Client{providers: providers, options: options}, nil
 }
 
@@ -65,7 +74,7 @@ func (c *Client) FetchLyrics(ctx context.Context, track Metadata) (Lyrics, error
 		return Lyrics{}, errors.New("track ID is empty")
 	}
 	internalLyrics, err := lyric.GetLyricsWithProviders(ctx, internalTrack, c.providers)
-	return fromInternalLyrics(internalLyrics), err
+	return fromInternalLyrics(internalLyrics), publicError(err)
 }
 
 // Current returns a structured representation of the current Waybar lyric.

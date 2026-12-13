@@ -14,12 +14,12 @@ var ErrBodyNotFound = internal.ErrBodyNotFound
 
 func Parse(r io.Reader) ([]libLiveLyrics.Line, error) {
 	lines, err := internal.Parse(r)
-	return convert.FromInternal(lines), err
+	return convert.FromInternal(lines), convert.Error(err)
 }
 
 func ParseText(text string) ([]libLiveLyrics.Line, error) {
 	lines, err := internal.ParseText(text)
-	return convert.FromInternal(lines), err
+	return convert.FromInternal(lines), convert.Error(err)
 }
 
 func GetLength(r io.Reader) (time.Duration, error) { return internal.GetLength(r) }

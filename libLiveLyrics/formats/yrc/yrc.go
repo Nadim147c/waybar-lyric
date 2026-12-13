@@ -11,12 +11,12 @@ import (
 
 func Parse(r io.Reader) ([]libLiveLyrics.Line, error) {
 	lines, err := internal.Parse(r)
-	return convert.FromInternal(lines), err
+	return convert.FromInternal(lines), convert.Error(err)
 }
 
 func ParseText(text string) ([]libLiveLyrics.Line, error) {
 	lines, err := internal.ParseText(text)
-	return convert.FromInternal(lines), err
+	return convert.FromInternal(lines), convert.Error(err)
 }
 
 func Writers(text string) []string { return internal.Writers(text) }

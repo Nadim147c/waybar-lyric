@@ -9,8 +9,3 @@ import "errors"
 func LoadProviderPlugin(string) (Provider, error) {
 	return nil, errors.New("Go provider plugins are only supported on Linux")
 }
-
-// LoadProviderPlugin adds a compiled Go provider plugin to the client.
-func (c *Client) LoadProviderPlugin(string) error {
-	return errors.New("Go provider plugins are only supported on Linux")
-}

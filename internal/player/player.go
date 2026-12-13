@@ -29,6 +29,11 @@ var (
 
 // Select selects correct parses for player.
 func Select(conn *dbus.Conn) (*mpris.Player, error) {
+	return SelectWithList(conn, config.PlayerList)
+}
+
+// SelectWithList selects a player using the provided preference order.
+func SelectWithList(conn *dbus.Conn, playerList []string) (*mpris.Player, error) {
 	players, err := mpris.List(conn)
 	if err != nil {
 		return nil, err
@@ -39,13 +44,13 @@ func Select(conn *dbus.Conn) (*mpris.Player, error) {
 		return nil, ErrNoPlayer
 	}
 
-	if len(config.PlayerList) != 0 {
+	if len(playerList) != 0 {
 		stripped := make([]string, len(players))
 		for i, p := range players {
 			stripped[i] = stripPlayerName(p)
 		}
 
-		for _, p := range config.PlayerList {
+		for _, p := range playerList {
 			idx := slices.Index(stripped, p)
 			if idx < 0 {
 				continue

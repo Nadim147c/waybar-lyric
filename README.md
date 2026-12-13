@@ -63,9 +63,9 @@ I've test these following player:
 
 ## Go library
 
-The `libLiveLyrics` package exposes track metadata, synchronized lyric types,
-format parsers, provider interfaces, and a client that returns structured
-current-line output instead of requiring Waybar JSON:
+The `libLiveLyrics` package exposes portable track/lyric types, format parsers,
+and provider interfaces. On Linux, its MPRIS-backed client can monitor playback
+and send structured current-line updates instead of requiring Waybar JSON:
 
 ```go
 client, err := libLiveLyrics.NewClient(libLiveLyrics.Options{Detailed: true})
@@ -73,28 +73,33 @@ if err != nil {
     log.Fatal(err)
 }
 
-current, err := client.Current(ctx, libLiveLyrics.Metadata{
-    ID: "track-id", Artist: "Artist", Title: "Title",
-    RawArtist: "Artist", RawTitle: "Title",
-    Position: 42 * time.Second, Length: 180 * time.Second,
-})
-if err != nil {
-    log.Fatal(err)
-}
+updates := make(chan libLiveLyrics.LiveLyric, 1)
+go func() {
+    if err := client.Run(ctx, updates); err != nil {
+        log.Printf("lyrics runner stopped: %v", err)
+    }
+}()
 
-// Output to Waybar, or adapt to an application-specific type.
-if err := current.WriteJSON(os.Stdout); err != nil {
-    log.Fatal(err)
+for current := range updates {
+    // Output to Waybar, or adapt to an application-specific type.
+    if err := current.WriteJSON(os.Stdout); err != nil {
+        log.Fatal(err)
+    }
+    appValue, err := libLiveLyrics.Convert[MyLyricType](current)
+    _ = appValue
 }
-appValue, err := libLiveLyrics.Convert[MyLyricType](current)
 ```
 
 Custom providers implement `libLiveLyrics.Provider` or use
 `libLiveLyrics.NewProvider`. Providers can be passed in `Options.Providers`.
-On Linux, compiled Go plugins can additionally export a `NewProvider` function
-with the exact signature `func() libLiveLyrics.Provider`; load one with
+Providers and format parsers are platform-agnostic. The playback `Client` and
+its `Run` method require Linux, DBus, and MPRIS. On Linux, compiled Go plugins
+can additionally export a `NewProvider` function with the exact signature
+`func() libLiveLyrics.Provider`; load one with
 `client.LoadProviderPlugin("/path/to/provider.so")`. Build plugins with the
-same Go version and compatible dependencies as the host application.
+same Go version and compatible dependencies as the host application. `Run`
+closes the update channel on exit and replaces queued updates if its receiver
+falls behind.
 
 ## Installation
 

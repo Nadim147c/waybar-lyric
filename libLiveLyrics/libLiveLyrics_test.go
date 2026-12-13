@@ -1,3 +1,5 @@
+//go:build linux
+
 package libLiveLyrics
 
 import (
@@ -42,5 +44,41 @@ func TestConvertWaybarLyric(t *testing.T) {
 func TestNewClientRejectsNilProvider(t *testing.T) {
 	if _, err := NewClient(Options{Providers: []Provider{nil}}); err == nil {
 		t.Fatal("NewClient accepted nil provider")
+	}
+}
+
+func TestSendLatestReplacesQueuedUpdate(t *testing.T) {
+	updates := make(chan LiveLyrics, 1)
+	updates <- LiveLyrics{Text: "old"}
+
+	if !sendLatest(t.Context(), updates, LiveLyrics{Text: "new"}) {
+		t.Fatal("sendLatest reported cancellation")
+	}
+	if got := <-updates; got.Text != "new" {
+		t.Fatalf("queued update = %q, want newest update", got.Text)
+	}
+}
+
+func TestSendLatestDoesNotBlockUnbufferedChannel(t *testing.T) {
+	if sendLatest(t.Context(), make(chan LiveLyrics), LiveLyrics{Text: "dropped"}) {
+		t.Fatal("sendLatest reported an update that was not queued")
+	}
+}
+
+func TestLiveLyricsIsIgnoresPositionOnlyChanges(t *testing.T) {
+	left := LiveLyrics{Text: "line", Alt: "lyric", Class: []string{"lyric", "playing"}, Info: &Metadata{Position: time.Second}}
+	right := LiveLyrics{Text: "line", Alt: "lyric", Class: []string{"lyric", "playing"}, Info: &Metadata{Position: 2 * time.Second}}
+
+	if !left.Is(&right, true) {
+		t.Fatal("position-only change should not trigger a new Waybar output")
+	}
+}
+
+func TestLiveLyricsIsZeroIncludesDetailedFields(t *testing.T) {
+	if !(LiveLyrics{}).IsZero() {
+		t.Fatal("empty result should be zero")
+	}
+	if (LiveLyrics{Info: &Metadata{}}).IsZero() {
+		t.Fatal("detailed metadata should prevent a zero result")
 	}
 }

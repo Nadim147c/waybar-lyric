@@ -8,21 +8,28 @@ import (
 	"fmt"
 	"io"
 	"time"
-
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
 )
 
 var (
 	// ErrLyricsNotFound indicates that no lyrics could be found.
-	ErrLyricsNotFound = models.ErrLyricsNotFound
+	ErrLyricsNotFound = errors.New("lyrics not found")
 	// ErrLyricsNotSynced indicates that lyrics were found but have no timing.
-	ErrLyricsNotSynced = models.ErrLyricsNotSynced
+	ErrLyricsNotSynced = errors.New("lyrics is not synced")
 	// ErrSearchResultEmpty indicates that a provider returned no search results.
-	ErrSearchResultEmpty = models.ErrSearchResultEmpty
+	ErrSearchResultEmpty = errors.New("search result is empty")
 )
 
 // LyricsMatchScoreError indicates that a lyric match did not meet its threshold.
-type LyricsMatchScoreError = models.LyricsMatchScoreError
+type LyricsMatchScoreError struct {
+	Score, Threshold float64
+	cause            error
+}
+
+func (e *LyricsMatchScoreError) Error() string {
+	return fmt.Sprintf("insufficient lyrics match score: %.2f < %.2f", e.Score, e.Threshold)
+}
+
+func (e *LyricsMatchScoreError) Unwrap() error { return e.cause }
 
 // LyricsResult describes a candidate returned by a provider search.
 type LyricsResult struct {
@@ -90,12 +97,64 @@ type LiveLyrics struct {
 	Lines      []Line    `json:"lines,omitempty"`
 }
 
+// LiveLyric is an alias for LiveLyrics, suitable for channel element names.
+type LiveLyric = LiveLyrics
+
+// IsZero reports whether the value contains no output or detailed metadata.
+func (w LiveLyrics) IsZero() bool {
+	return w.ID == "" &&
+		w.Player == "" &&
+		w.Text == "" &&
+		len(w.Class) == 0 &&
+		w.Alt == "" &&
+		w.Tooltip == "" &&
+		w.Percentage == 0 &&
+		w.Info == nil &&
+		len(w.Lines) == 0
+}
+
+type wrappedError struct {
+	sentinel error
+	cause    error
+}
+
+func (e wrappedError) Error() string { return e.cause.Error() }
+
+func (e wrappedError) Unwrap() []error { return []error{e.sentinel, e.cause} }
+
 // WriteJSON encodes the Waybar-compatible representation without escaping
 // markup characters, matching the executable's output format.
 func (w LiveLyrics) WriteJSON(dst io.Writer) error {
 	encoder := json.NewEncoder(dst)
 	encoder.SetEscapeHTML(false)
 	return encoder.Encode(w)
+}
+
+// Is reports whether the visible Waybar output and relevant detailed player
+// state match another update.
+func (w LiveLyrics) Is(other *LiveLyrics, detailed bool) bool {
+	if other == nil ||
+		w.Text != other.Text ||
+		w.Alt != other.Alt ||
+		w.Tooltip != other.Tooltip ||
+		w.Percentage != other.Percentage ||
+		len(w.Class) != len(other.Class) {
+		return false
+	}
+	for i := range w.Class {
+		if w.Class[i] != other.Class[i] {
+			return false
+		}
+	}
+	if !detailed {
+		return true
+	}
+	if w.Info == nil || other.Info == nil {
+		return w.Info == nil && other.Info == nil
+	}
+	return w.Info.Shuffle == other.Info.Shuffle &&
+		w.Info.Status == other.Info.Status &&
+		w.Info.Volume == other.Info.Volume
 }
 
 // Convert marshals src as JSON and decodes it into the caller's type. This
