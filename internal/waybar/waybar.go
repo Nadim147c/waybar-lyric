@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/Nadim147c/waybar-lyric/internal/config"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
 	"github.com/Nadim147c/waybar-lyric/internal/player"
 	"github.com/Nadim147c/waybar-lyric/internal/str"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/models"
 )
 
 // ForPlayer returns printable Waybar.
@@ -42,7 +42,7 @@ func ForPlayer(p *player.Metadata) *Waybar {
 }
 
 // ForLyrics returns Waybar for lyrics.
-func ForLyrics(lyrics models.Lyrics, idx int) *Waybar {
+func ForLyrics(lyrics models.Lyrics, metadata *player.Metadata, idx int) *Waybar {
 	lines := lyrics.Lines
 	currentLine := lines[idx]
 	start := max(idx-2, 0)
@@ -84,7 +84,7 @@ func ForLyrics(lyrics models.Lyrics, idx int) *Waybar {
 	var line string
 	if len(currentLine.Words) > 0 {
 		var b strings.Builder
-		pos := lyrics.Metadata.Position
+		pos := metadata.Position
 		for _, w := range currentLine.Words {
 			if pos < w.Start {
 				b.WriteString(w.Text)
@@ -101,8 +101,8 @@ func ForLyrics(lyrics models.Lyrics, idx int) *Waybar {
 
 	class := Class{Lyric, Playing}
 	waybar := &Waybar{
-		ID:      lyrics.Metadata.ID,
-		Player:  lyrics.Metadata.Player,
+		ID:      metadata.ID,
+		Player:  metadata.Player,
 		Alt:     Lyric,
 		Class:   class,
 		Text:    line,
@@ -110,7 +110,7 @@ func ForLyrics(lyrics models.Lyrics, idx int) *Waybar {
 	}
 
 	if config.Detailed {
-		waybar.Info = lyrics.Metadata
+		waybar.Info = metadata
 		waybar.Lines = lyrics.Lines
 	} else {
 		waybar.Info = nil

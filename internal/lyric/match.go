@@ -3,9 +3,9 @@ package lyric
 import (
 	"math"
 
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider"
 	"github.com/Nadim147c/waybar-lyric/internal/match"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/models"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider"
 )
 
 func matchLines(a, b models.Lines) float64 {

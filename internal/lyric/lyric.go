@@ -12,21 +12,24 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Nadim147c/waybar-lyric/internal/cache"
 	"github.com/Nadim147c/waybar-lyric/internal/config"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider"
-	asText "github.com/Nadim147c/waybar-lyric/internal/lyric/provider/as_text"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider/betterlyrics"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider/embedded"
-	lrcFile "github.com/Nadim147c/waybar-lyric/internal/lyric/provider/lrc_file"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider/lrclib"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider/netease"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider/simpmusic"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/provider/youlyplus"
 	"github.com/Nadim147c/waybar-lyric/internal/player"
 	"github.com/Nadim147c/waybar-lyric/internal/str"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/models"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider"
+	asText "github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/as_text"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/betterlyrics"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/embedded"
+	lrcFile "github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/lrc_file"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/lrclib"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/netease"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/simpmusic"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/provider/youlyplus"
 	"github.com/gofrs/flock"
 )
+
+var Store = cache.NewCache[models.Lyrics]()
 
 const flockPathPrefix = "/tmp/waybar-lyric"
 
@@ -34,12 +37,16 @@ const flockPathPrefix = "/tmp/waybar-lyric"
 // TODO: add cli flag for user defined duration.
 const lyricTimeout = 20 * time.Second
 
-var cacheProvider = provider.NewProvider("cache",
-	func(ctx context.Context, metadata *player.Metadata) (models.Lyrics, error) {
-		return Store.Load(metadata.ID, true)
+var cacheProvider = provider.ProviderFunc("cache",
+	func(ctx context.Context, metadata models.Metadata) (models.Lyrics, error) {
+		playerMetadata, ok := ctx.Value(player.MetadataContextKey).(*player.Metadata)
+		if !ok {
+			return models.Lyrics{}, models.ErrLyricsNotFound
+		}
+		return Store.Load(playerMetadata.ID, true)
 	})
 
-var providers = []*provider.LyricProvider{
+var providers = []provider.Provider{
 	cacheProvider,
 	asText.Provider,
 	lrcFile.Provider,
@@ -61,6 +68,8 @@ func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, e
 	lyrics, err := Store.Load(uri, true)
 	if err == nil && lyrics.Score > 1 ||
 		time.Since(lyrics.LastUpdate) < MinimumUpgradeInterval {
+		CensorLyrics(lyrics)
+		TruncateLyrics(lyrics)
 		return lyrics, nil
 	}
 
@@ -68,6 +77,7 @@ func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, e
 
 	lockCtx, cancel := context.WithTimeout(ctx, lyricTimeout)
 	defer cancel()
+	lockCtx = context.WithValue(lockCtx, player.MetadataContextKey, metadata) //nolint
 
 	lockFile := fmt.Sprintf("%s-%s.lock", flockPathPrefix, metadata.ID)
 	flocker := flock.New(lockFile)
@@ -95,7 +105,7 @@ func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, e
 	out := make(chan provider.Result, 10)
 	for _, p := range providers {
 		wg.Add(1)
-		go p.Fetch(ctx, &wg, metadata, out)
+		go p.Fetch(ctx, &wg, models.NewMetadata(metadata), out)
 	}
 
 	go func() {
@@ -146,17 +156,17 @@ func GetLyrics(ctx context.Context, metadata *player.Metadata) (models.Lyrics, e
 
 	best.Lyrics.Score = score
 
-	slog.Info("lyrics found", "provider", best.Provider, "word-sync", best.Lyrics.Score > 1)
+	slog.Info("lyrics found", "provider", best.Source, "word-sync", best.Lyrics.Score > 1)
 
 	lyrics = best.Lyrics
-	lyrics.Metadata = metadata
+	lyrics.Metadata = models.NewMetadata(metadata)
 	lyrics.LastUpdate = time.Now()
 
 	slices.SortFunc(lyrics.Lines, func(a, b models.Line) int {
 		return int((a.Timestamp - b.Timestamp) / time.Millisecond)
 	})
 
-	if err := Store.Save(lyrics); err != nil {
+	if err := Store.Save(metadata.ID, lyrics); err != nil {
 		return lyrics, fmt.Errorf("failed to save lyrics cache json: %w", err)
 	}
 

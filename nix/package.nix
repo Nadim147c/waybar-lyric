@@ -17,6 +17,7 @@ buildGoModule rec {
     root = ../.;
     fileset = unions [
       ../cmd
+      ../pkg
       ../internal
       ../ascii.go
       ../ascii.txt

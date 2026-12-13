@@ -7,8 +7,8 @@ import (
 	"log/slog"
 
 	"github.com/Nadim147c/waybar-lyric/internal/lyric"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/formats/lrc"
 	"github.com/Nadim147c/waybar-lyric/internal/player"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/formats/lrc"
 	"github.com/godbus/dbus/v5"
 	"github.com/spf13/cobra"
 )
