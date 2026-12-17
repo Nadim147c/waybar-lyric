@@ -8,8 +8,8 @@ import (
 
 	"github.com/Nadim147c/go-mpris"
 	"github.com/Nadim147c/waybar-lyric/internal/lyric"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
 	"github.com/Nadim147c/waybar-lyric/internal/player"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/models"
 	"github.com/godbus/dbus/v5"
 	"github.com/spf13/cast"
 	"github.com/spf13/cobra"

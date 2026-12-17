@@ -66,6 +66,8 @@ func (u *URL) IsNil() bool {
 	return u == nil || u.URL == nil
 }
 
+const MetadataContextKey uint64 = 0xDEAD_BEEF - 0o777 // don't ask why this is chosen tho
+
 // Metadata holds all information of currently playing track metadata.
 type Metadata struct {
 	Player    string   `json:"player"`

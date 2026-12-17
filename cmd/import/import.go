@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/Nadim147c/waybar-lyric/internal/lyric"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/formats/lrc"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/formats/ttml"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
 	"github.com/Nadim147c/waybar-lyric/internal/player"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/formats/lrc"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/formats/ttml"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/models"
 	"github.com/godbus/dbus/v5"
 	"github.com/spf13/cobra"
 )
@@ -75,12 +75,12 @@ var Command = &cobra.Command{
 		}
 
 		m := models.Lyrics{
-			Metadata:   info,
+			Metadata:   models.NewMetadata(info),
 			LastUpdate: time.Now(),
 			Score:      1,
 			Lines:      lines,
 		}
 
-		return lyric.Store.Save(m)
+		return lyric.Store.Save(info.ID, m)
 	},
 }

@@ -11,9 +11,9 @@ import (
 	"github.com/Nadim147c/go-mpris"
 	"github.com/Nadim147c/waybar-lyric/internal/config"
 	"github.com/Nadim147c/waybar-lyric/internal/lyric"
-	"github.com/Nadim147c/waybar-lyric/internal/lyric/models"
 	"github.com/Nadim147c/waybar-lyric/internal/player"
 	"github.com/Nadim147c/waybar-lyric/internal/waybar"
+	"github.com/Nadim147c/waybar-lyric/pkg/libLyrics/models"
 	"github.com/godbus/dbus/v5"
 	"github.com/spf13/cobra"
 )
@@ -160,8 +160,6 @@ func Execute(cmd *cobra.Command, _ []string) error {
 			cancel()
 		}
 
-		lyrics.Metadata = info
-
 		if err != nil || len(lyrics.Lines) == 0 {
 			w := waybar.ForPlayer(info)
 			w.Alt = waybar.NoLyric
@@ -211,7 +209,7 @@ func Execute(cmd *cobra.Command, _ []string) error {
 
 		currentLyric := lyrics.Lines[idx]
 
-		w := waybar.ForLyrics(lyrics, idx)
+		w := waybar.ForLyrics(lyrics, info, idx)
 		w.Percentage = info.Percentage()
 
 		if info.Status == mpris.PlaybackPaused {
